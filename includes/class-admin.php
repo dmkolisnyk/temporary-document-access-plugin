@@ -12,12 +12,14 @@ final class Admin
 {
     private const NONCE_ACTION = 'tda_generate_access_link';
     private const ADMIN_ACTION = 'tda_generate_link';
+    private const FORM_ID = 'tda-generate-access-link-form';
 
     public function __construct(
         private readonly Token_Service $token_service
     ) {
         add_action('add_meta_boxes', [$this, 'add_meta_box']);
         add_action('admin_post_' . self::ADMIN_ACTION, [$this, 'handle_generate_link']);
+        add_action('admin_footer', [$this, 'render_generate_link_form']);
         add_action('admin_notices', [$this, 'maybe_show_admin_notice']);
     }
 
@@ -37,23 +39,17 @@ final class Admin
     {
         $access_url = (string) get_post_meta($post->ID, Token_Service::META_ACCESS_URL, true);
         $expires = absint(get_post_meta($post->ID, Token_Service::META_ACCESS_EXPIRES, true));
-
-        $generate_url = wp_nonce_url(
-            add_query_arg(
-                [
-                    'action' => self::ADMIN_ACTION,
-                    'post_id' => $post->ID,
-                ],
-                admin_url('admin-post.php')
-            ),
-            self::NONCE_ACTION . '_' . $post->ID
-        );
+        $form_id = self::FORM_ID . '-' . $post->ID;
         ?>
 
         <p>
-            <a href="<?php echo esc_url($generate_url); ?>" class="button button-primary button-large">
+            <button
+                type="submit"
+                class="button button-primary button-large"
+                form="<?php echo esc_attr($form_id); ?>"
+            >
                 <?php esc_html_e('Generate Link', 'temporary-document-access'); ?>
-            </a>
+            </button>
         </p>
 
         <?php if ($access_url !== '') : ?>
@@ -94,9 +90,46 @@ final class Admin
         <?php
     }
 
+    public function render_generate_link_form(): void
+    {
+        $screen = get_current_screen();
+
+        if ($screen === null || $screen->post_type !== Plugin::POST_TYPE) {
+            return;
+        }
+
+        $post_id = isset($_GET['post']) ? absint(wp_unslash($_GET['post'])) : 0;
+
+        if ($post_id <= 0) {
+            global $post;
+
+            $post_id = $post instanceof \WP_Post ? absint($post->ID) : 0;
+        }
+
+        if ($post_id <= 0) {
+            return;
+        }
+
+        $form_id = self::FORM_ID . '-' . $post_id;
+        ?>
+
+        <form
+            id="<?php echo esc_attr($form_id); ?>"
+            method="post"
+            action="<?php echo esc_url(admin_url('admin-post.php')); ?>"
+            style="display: none;"
+        >
+            <?php wp_nonce_field(self::NONCE_ACTION . '_' . $post_id); ?>
+            <input type="hidden" name="action" value="<?php echo esc_attr(self::ADMIN_ACTION); ?>">
+            <input type="hidden" name="post_id" value="<?php echo esc_attr((string) $post_id); ?>">
+        </form>
+
+        <?php
+    }
+
     public function handle_generate_link(): void
     {
-        $post_id = isset($_GET['post_id']) ? absint(wp_unslash($_GET['post_id'])) : 0;
+        $post_id = isset($_POST['post_id']) ? absint(wp_unslash($_POST['post_id'])) : 0;
 
         if ($post_id <= 0) {
             wp_die(esc_html__('Invalid document ID.', 'temporary-document-access'), '', ['response' => 400]);
@@ -120,10 +153,16 @@ final class Admin
         update_post_meta($post_id, Token_Service::META_ACCESS_TOKEN, $access['token']);
         update_post_meta($post_id, Token_Service::META_ACCESS_EXPIRES, $access['expires']);
 
+        $edit_post_link = get_edit_post_link($post_id, 'raw');
+
+        if (!is_string($edit_post_link)) {
+            wp_die(esc_html__('Unable to redirect back to the document editor.', 'temporary-document-access'), '', ['response' => 500]);
+        }
+
         $redirect_url = add_query_arg(
             'tda_link_generated',
             '1',
-            get_edit_post_link($post_id, 'raw')
+            $edit_post_link
         );
 
         wp_safe_redirect($redirect_url);

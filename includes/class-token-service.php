@@ -60,7 +60,7 @@ final class Token_Service
             return false;
         }
 
-        if ($expires < time()) {
+        if ($expires <= time()) {
             return false;
         }
 
