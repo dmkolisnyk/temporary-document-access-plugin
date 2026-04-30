@@ -124,4 +124,22 @@ final class Admin
         wp_safe_redirect($redirect_url);
         exit;
     }
+
+    public function maybe_show_admin_notice(): void
+    {
+        if (!isset($_GET['tda_link_generated']) || $_GET['tda_link_generated'] !== '1') {
+            return;
+        }
+
+        $screen = get_current_screen();
+
+        if ($screen === null || $screen->post_type !== Plugin::POST_TYPE) {
+            return;
+        }
+        ?>
+        <div class="notice notice-success is-dismissible">
+            <p><?php esc_html_e('Temporary access link has been generated.', 'temporary-document-access'); ?></p>
+        </div>
+        <?php
+    }
 }
