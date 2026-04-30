@@ -17,6 +17,7 @@ final class Admin
         private readonly Token_Service $token_service
     ) {
         add_action('add_meta_boxes', [$this, 'add_meta_box']);
+        add_action('admin_post_' . self::ADMIN_ACTION, [$this, 'handle_generate_link']);
     }
 
     public function add_meta_box(): void
@@ -86,5 +87,41 @@ final class Admin
         <?php endif; ?>
 
         <?php
+    }
+
+    public function handle_generate_link(): void
+    {
+        $post_id = isset($_POST['post_id']) ? absint(wp_unslash($_POST['post_id'])) : 0;
+
+        if ($post_id <= 0) {
+            wp_die(esc_html__('Invalid document ID.', 'temporary-document-access'), '', ['response' => 400]);
+        }
+
+        check_admin_referer(self::NONCE_ACTION . '_' . $post_id);
+
+        if (!current_user_can('edit_post', $post_id)) {
+            wp_die(esc_html__('You do not have permission to generate this link.', 'temporary-document-access'), '', ['response' => 403]);
+        }
+
+        $post = get_post($post_id);
+
+        if (!$post instanceof \WP_Post || $post->post_type !== Plugin::POST_TYPE) {
+            wp_die(esc_html__('Document not found.', 'temporary-document-access'), '', ['response' => 404]);
+        }
+
+        $access = $this->token_service->create_access_data($post_id);
+
+        update_post_meta($post_id, Token_Service::META_ACCESS_URL, $access['url']);
+        update_post_meta($post_id, Token_Service::META_ACCESS_TOKEN, $access['token']);
+        update_post_meta($post_id, Token_Service::META_ACCESS_EXPIRES, $access['expires']);
+
+        $redirect_url = add_query_arg(
+            'tda_link_generated',
+            '1',
+            get_edit_post_link($post_id, 'raw')
+        );
+
+        wp_safe_redirect($redirect_url);
+        exit;
     }
 }
