@@ -39,4 +39,9 @@ final class Token_Service
             'expires' => $expires,
         ];
     }
+
+    public function create_expires_timestamp(): int
+    {
+        return time() + self::ACCESS_TTL;
+    }
 }
