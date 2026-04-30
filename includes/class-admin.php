@@ -18,6 +18,7 @@ final class Admin
     ) {
         add_action('add_meta_boxes', [$this, 'add_meta_box']);
         add_action('admin_post_' . self::ADMIN_ACTION, [$this, 'handle_generate_link']);
+        add_action('admin_notices', [$this, 'maybe_show_admin_notice']);
     }
 
     public function add_meta_box(): void
@@ -36,20 +37,24 @@ final class Admin
     {
         $access_url = (string) get_post_meta($post->ID, Token_Service::META_ACCESS_URL, true);
         $expires = absint(get_post_meta($post->ID, Token_Service::META_ACCESS_EXPIRES, true));
+
+        $generate_url = wp_nonce_url(
+            add_query_arg(
+                [
+                    'action' => self::ADMIN_ACTION,
+                    'post_id' => $post->ID,
+                ],
+                admin_url('admin-post.php')
+            ),
+            self::NONCE_ACTION . '_' . $post->ID
+        );
         ?>
 
-        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
-            <?php wp_nonce_field(self::NONCE_ACTION . '_' . $post->ID); ?>
-
-            <input type="hidden" name="action" value="<?php echo esc_attr(self::ADMIN_ACTION); ?>">
-            <input type="hidden" name="post_id" value="<?php echo esc_attr((string) $post->ID); ?>">
-
-            <p>
-                <button type="submit" class="button button-primary button-large">
-                    <?php esc_html_e('Generate Link', 'temporary-document-access'); ?>
-                </button>
-            </p>
-        </form>
+        <p>
+            <a href="<?php echo esc_url($generate_url); ?>" class="button button-primary button-large">
+                <?php esc_html_e('Generate Link', 'temporary-document-access'); ?>
+            </a>
+        </p>
 
         <?php if ($access_url !== '') : ?>
             <hr>
@@ -91,7 +96,7 @@ final class Admin
 
     public function handle_generate_link(): void
     {
-        $post_id = isset($_POST['post_id']) ? absint(wp_unslash($_POST['post_id'])) : 0;
+        $post_id = isset($_GET['post_id']) ? absint(wp_unslash($_GET['post_id'])) : 0;
 
         if ($post_id <= 0) {
             wp_die(esc_html__('Invalid document ID.', 'temporary-document-access'), '', ['response' => 400]);
@@ -127,7 +132,11 @@ final class Admin
 
     public function maybe_show_admin_notice(): void
     {
-        if (!isset($_GET['tda_link_generated']) || $_GET['tda_link_generated'] !== '1') {
+        $link_generated = isset($_GET['tda_link_generated'])
+            ? sanitize_text_field(wp_unslash($_GET['tda_link_generated']))
+            : '';
+
+        if ($link_generated !== '1') {
             return;
         }
 
@@ -137,9 +146,11 @@ final class Admin
             return;
         }
         ?>
+
         <div class="notice notice-success is-dismissible">
             <p><?php esc_html_e('Temporary access link has been generated.', 'temporary-document-access'); ?></p>
         </div>
+
         <?php
     }
 }
