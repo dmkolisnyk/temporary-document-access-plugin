@@ -44,4 +44,13 @@ final class Token_Service
     {
         return time() + self::ACCESS_TTL;
     }
+
+    public function generate_token(int $post_id, int $expires): string
+    {
+        return hash_hmac(
+            'sha256',
+            $post_id . '|' . $expires,
+            wp_salt()
+        );
+    }
 }
