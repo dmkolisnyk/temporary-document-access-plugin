@@ -15,4 +15,28 @@ final class Token_Service
     public const META_ACCESS_EXPIRES = '_tda_access_expires';
 
     private const ACCESS_TTL = HOUR_IN_SECONDS;
+
+    /**
+     * @return array{url: string, token: string, expires: int}
+     */
+    public function create_access_data(int $post_id): array
+    {
+        $expires = $this->create_expires_timestamp();
+        $token = $this->generate_token($post_id, $expires);
+
+        $url = add_query_arg(
+            [
+                'view_doc' => $post_id,
+                'token' => $token,
+                'expires' => $expires,
+            ],
+            home_url('/')
+        );
+
+        return [
+            'url' => esc_url_raw($url),
+            'token' => $token,
+            'expires' => $expires,
+        ];
+    }
 }
