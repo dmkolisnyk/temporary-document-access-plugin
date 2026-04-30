@@ -53,4 +53,32 @@ final class Token_Service
             wp_salt()
         );
     }
+
+    public function is_valid_request(int $post_id, string $token, int $expires): bool
+    {
+        if ($post_id <= 0 || $token === '' || $expires <= 0) {
+            return false;
+        }
+
+        if ($expires < time()) {
+            return false;
+        }
+
+        $post = get_post($post_id);
+
+        if (!$post instanceof \WP_Post || $post->post_type !== Plugin::POST_TYPE) {
+            return false;
+        }
+
+        $expected_token = $this->generate_token($post_id, $expires);
+
+        if (!hash_equals($expected_token, $token)) {
+            return false;
+        }
+
+        $saved_token = (string) get_post_meta($post_id, self::META_ACCESS_TOKEN, true);
+        $saved_expires = absint(get_post_meta($post_id, self::META_ACCESS_EXPIRES, true));
+
+        return hash_equals($saved_token, $token) && $saved_expires === $expires;
+    }
 }
